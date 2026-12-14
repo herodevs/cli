@@ -4,6 +4,7 @@ import { ensureUserSetup } from '../../api/user-setup.client.ts';
 import { refreshIdentityFromStoredToken, track } from '../../service/analytics.svc.ts';
 import { requireAccessToken } from '../../service/auth.svc.ts';
 import { saveCIToken } from '../../service/ci-token.svc.ts';
+import { getJwtExpiration } from '../../service/jwt.svc.ts';
 import { getErrorMessage } from '../../service/log.svc.ts';
 
 export default class AuthProvisionCiToken extends Command {
@@ -57,6 +58,10 @@ export default class AuthProvisionCiToken extends Command {
       const refreshToken = result.refresh_token;
       saveCIToken(refreshToken);
       this.log('CI token provisioned and saved locally.');
+      const expiresAt = getJwtExpiration(refreshToken);
+      if (expiresAt) {
+        this.log(`This token expires on ${expiresAt.toISOString().slice(0, 10)}. Provision a new one before then.`);
+      }
       this.log('');
       this.log('For CI/CD, set this environment variable:');
       this.log(`  HD_CI_CREDENTIAL=${refreshToken}`);

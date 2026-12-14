@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeJwtPayload, isJwtExpired } from '../../src/service/jwt.svc.ts';
+import { decodeJwtPayload, getJwtExpiration, isJwtExpired } from '../../src/service/jwt.svc.ts';
 
 function createJwtToken(payload: unknown): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -62,6 +62,18 @@ describe('jwt.svc', () => {
       expect(isJwtExpired(createJwtToken({ sub: 'user-1' }))).toBeUndefined();
       expect(isJwtExpired('not-a-jwt')).toBeUndefined();
       expect(isJwtExpired(undefined)).toBeUndefined();
+    });
+  });
+
+  describe('getJwtExpiration', () => {
+    it('returns the exp claim as a Date', () => {
+      expect(getJwtExpiration(createJwtToken({ exp: 1804705116 }))).toEqual(new Date('2027-03-10T18:58:36.000Z'));
+    });
+
+    it('returns undefined when the token has no numeric exp claim', () => {
+      expect(getJwtExpiration(createJwtToken({ sub: 'user-1' }))).toBeUndefined();
+      expect(getJwtExpiration('not-a-jwt')).toBeUndefined();
+      expect(getJwtExpiration(undefined)).toBeUndefined();
     });
   });
 });

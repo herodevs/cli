@@ -420,6 +420,8 @@ hd scan eol
 |------------------|---------|
 | `HD_CI_CREDENTIAL` | Refresh token from provision; exchanged for access token |
 
+**Token expiration:** CI tokens expire. `hd auth provision-ci-token` prints the expiration date of the token it issues, and `hd scan eol` prints a warning on every run during the 30 days before that date (as a warning annotation on the workflow run in GitHub Actions). Once the token expires, scans fail with a `CI_TOKEN_EXPIRED` error until you provision a new token and update `HD_CI_CREDENTIAL`.
+
 #### GitHub Actions (authenticated scan)
 
 Add secret `HD_CI_CREDENTIAL` in your repository or organization, then:

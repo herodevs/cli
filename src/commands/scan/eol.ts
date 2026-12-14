@@ -7,8 +7,9 @@ import { ApiError, PAYLOAD_TOO_LARGE_ERROR_CODE } from '../../api/errors.ts';
 import { submitScan } from '../../api/nes.client.ts';
 import { config, filenamePrefix, SCAN_ORIGIN_AUTOMATED, SCAN_ORIGIN_CLI } from '../../config/constants.ts';
 import { track } from '../../service/analytics.svc.ts';
-import { AUTH_ERROR_MESSAGES, getTokenForScanWithSource, type TokenSource } from '../../service/auth.svc.ts';
+import { AUTH_ERROR_MESSAGES, getTokenForScanWithSource, type ScanToken } from '../../service/auth.svc.ts';
 import { createSbom } from '../../service/cdx.svc.ts';
+import { formatCITokenExpiryWarning, formatGitHubActionsWarning } from '../../service/ci-auth.svc.ts';
 import {
   countComponentsByStatus,
   formatDataPrivacyLink,
@@ -88,10 +89,14 @@ export default class ScanEol extends Command {
   public async run(): Promise<EolReport | undefined> {
     const { flags } = await this.parse(ScanEol);
 
-    const { source } = await this.getTokenSourceForScan();
+    const { source, ciTokenExpiresAt } = await this.getTokenSourceForScan();
     if (source === 'ci') {
       this.log('CI credentials found');
       this.log('Using CI credentials');
+      const expiryWarning = formatCITokenExpiryWarning(ciTokenExpiresAt);
+      if (expiryWarning) {
+        this.warnCITokenExpiry(expiryWarning);
+      }
     }
 
     track('CLI EOL Scan Started', (context) => ({
@@ -286,7 +291,17 @@ export default class ScanEol extends Command {
     return (performance.now() - scanStartTime) / 1000;
   }
 
-  private async getTokenSourceForScan(): Promise<{ token: string; source: TokenSource }> {
+  private warnCITokenExpiry(warning: string): void {
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      // Written to stderr so --json output on stdout stays valid; the runner reads commands from both streams.
+      process.stderr.write(`${formatGitHubActionsWarning('HeroDevs CI token expiring', warning)}\n`);
+      return;
+    }
+
+    this.warn(warning);
+  }
+
+  private async getTokenSourceForScan(): Promise<ScanToken> {
     try {
       return await getTokenForScanWithSource();
     } catch (error) {

@@ -79,6 +79,19 @@ describe('AuthProvisionCiToken command', () => {
     expect(track).toHaveBeenNthCalledWith(2, 'CLI CI Token Provision Succeeded', expect.any(Function));
   });
 
+  it('prints the token expiration date when the token carries one', async () => {
+    const payload = Buffer.from(JSON.stringify({ exp: 1804705116 })).toString('base64url');
+    (requireAccessToken as Mock).mockResolvedValue('access-token');
+    (provisionCIToken as Mock).mockResolvedValue({ refresh_token: `header.${payload}.signature` });
+    const command = new AuthProvisionCiToken([], {} as Record<string, unknown>);
+    vi.spyOn(command, 'parse').mockResolvedValue({ flags: {}, args: {} } as never);
+    const logSpy = vi.spyOn(command, 'log').mockImplementation(() => {});
+
+    await command.run();
+
+    expect(logSpy).toHaveBeenCalledWith('This token expires on 2027-03-10. Provision a new one before then.');
+  });
+
   it('provisions for different org when logged in', async () => {
     (requireAccessToken as Mock).mockResolvedValue('access-token');
     (ensureUserSetup as Mock).mockResolvedValue(456);

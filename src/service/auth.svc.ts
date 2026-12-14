@@ -3,6 +3,7 @@ import { refreshTokens } from './auth-refresh.svc.ts';
 import { clearStoredTokens, getStoredTokens, isAccessTokenExpired, saveTokens } from './auth-token.svc.ts';
 import { requireCIAccessToken } from './ci-auth.svc.ts';
 import { getCIToken } from './ci-token.svc.ts';
+import { getJwtExpiration } from './jwt.svc.ts';
 import { debugLogger } from './log.svc.ts';
 
 export type { CITokenErrorCode } from './ci-auth.svc.ts';
@@ -22,10 +23,14 @@ export const AUTH_ERROR_MESSAGES = {
   NOT_LOGGED_IN_GENERIC: 'You are not logged in. Please run an "auth login" command to authenticate.',
 } as const;
 
-export async function getTokenForScanWithSource(
-  preferOAuth?: boolean,
-  orgAccessToken?: string,
-): Promise<{ token: string; source: TokenSource }> {
+export interface ScanToken {
+  token: string;
+  source: TokenSource;
+  /** Expiration of the CI refresh token the access token was exchanged from, when known. */
+  ciTokenExpiresAt?: Date;
+}
+
+export async function getTokenForScanWithSource(preferOAuth?: boolean, orgAccessToken?: string): Promise<ScanToken> {
   if (orgAccessToken) {
     return { token: orgAccessToken, source: 'ci' };
   }
@@ -52,7 +57,7 @@ export async function getTokenForScanWithSource(
   const ciToken = getCIToken();
   if (ciToken) {
     const accessToken = await requireCIAccessToken();
-    return { token: accessToken, source: 'ci' };
+    return { token: accessToken, source: 'ci', ciTokenExpiresAt: getJwtExpiration(ciToken) };
   }
 
   if (!tokens?.accessToken) {

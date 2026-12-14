@@ -280,6 +280,18 @@ describe('auth.svc', () => {
 
       expect(result.token).toBe('ci-access-token');
       expect(result.source).toBe('ci');
+      expect(result.ciTokenExpiresAt).toBeUndefined();
+    });
+
+    it('returns the CI token expiration when the CI token is a JWT with an exp claim', async () => {
+      const payload = Buffer.from(JSON.stringify({ exp: 1804705116 })).toString('base64url');
+      (getStoredTokens as Mock).mockResolvedValue(undefined);
+      (getCIToken as Mock).mockReturnValue(`header.${payload}.signature`);
+      (requireCIAccessToken as Mock).mockResolvedValue('ci-access-token');
+
+      const result = await getTokenForScanWithSource();
+
+      expect(result.ciTokenExpiresAt).toEqual(new Date('2027-03-10T18:58:36.000Z'));
     });
   });
 

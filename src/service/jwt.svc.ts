@@ -20,6 +20,15 @@ export function decodeJwtPayload(token: string | undefined): Record<string, unkn
   }
 }
 
+export function getJwtExpiration(token: string | undefined): Date | undefined {
+  const exp = decodeJwtPayload(token)?.exp;
+  if (typeof exp !== 'number') {
+    return;
+  }
+
+  return new Date(exp * 1000);
+}
+
 export function isJwtExpired(token: string | undefined, skewSeconds = 30): boolean | undefined {
   const payload = decodeJwtPayload(token);
   const exp = payload?.exp;
