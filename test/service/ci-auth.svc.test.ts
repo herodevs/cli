@@ -23,7 +23,11 @@ vi.mock('../../src/service/ci-token.svc.ts', () => ({
 
 import * as ciTokenClient from '../../src/api/ci-token.client.ts';
 import { ApiError, INVALID_TOKEN_ERROR_CODE } from '../../src/api/errors.ts';
-import { requireCIAccessToken } from '../../src/service/ci-auth.svc.ts';
+import {
+  formatCITokenExpiryWarning,
+  formatGitHubActionsWarning,
+  requireCIAccessToken,
+} from '../../src/service/ci-auth.svc.ts';
 import { getCIToken, saveCIToken } from '../../src/service/ci-token.svc.ts';
 
 function createTokenWithExp(offsetSeconds: number) {
@@ -136,5 +140,43 @@ describe('ci-auth.svc', () => {
       name: 'CITokenError',
       code: 'CI_TOKEN_COMMUNICATION_FAILED',
     });
+  });
+});
+
+describe('formatCITokenExpiryWarning', () => {
+  const now = new Date('2027-02-01T00:00:00.000Z');
+  const daysFromNow = (days: number) => new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+
+  it('returns undefined when the expiration is unknown', () => {
+    expect(formatCITokenExpiryWarning(undefined, now)).toBeUndefined();
+  });
+
+  it('returns undefined when the token is not close to expiring', () => {
+    expect(formatCITokenExpiryWarning(daysFromNow(31), now)).toBeUndefined();
+  });
+
+  it('warns with the days left and the expiration date inside the warning window', () => {
+    const warning = formatCITokenExpiryWarning(daysFromNow(30), now);
+
+    expect(warning).toContain('expires in 30 days (2027-03-03)');
+    expect(warning).toContain('hd auth provision-ci-token');
+    expect(warning).toContain('HD_CI_CREDENTIAL');
+  });
+
+  it('uses singular and sub-day wording near the deadline', () => {
+    expect(formatCITokenExpiryWarning(daysFromNow(1.5), now)).toContain('expires in 1 day (');
+    expect(formatCITokenExpiryWarning(daysFromNow(0.5), now)).toContain('expires in less than a day (');
+  });
+});
+
+describe('formatGitHubActionsWarning', () => {
+  it('formats a warning workflow command', () => {
+    expect(formatGitHubActionsWarning('Token expiring', 'Expires in 5 days.')).toBe(
+      '::warning title=Token expiring::Expires in 5 days.',
+    );
+  });
+
+  it('escapes characters that would break the workflow command', () => {
+    expect(formatGitHubActionsWarning('a:b,c', '100%\nnext')).toBe('::warning title=a%3Ab%2Cc::100%25%0Anext');
   });
 });

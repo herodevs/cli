@@ -80,6 +80,8 @@ type ParseFlags = {
 type ScanCommandInternals = {
   parse: (...args: unknown[]) => Promise<{ flags: ParseFlags }>;
   error: (message: string) => never;
+  warn: (message: string) => void;
+  log: (message?: string) => void;
   scanSbom: (sbom: CdxBom) => Promise<EolReport>;
   loadSbom: () => Promise<CdxBom>;
   displayResults: (report: EolReport, hideReportUrl: boolean, hasCustomOutput: boolean) => void;
@@ -272,5 +274,75 @@ describe('scan:eol analytics timing', () => {
     expect(errorSpy).toHaveBeenCalledWith(
       'There was an error communicating with the HeroDevs server while refreshing the CI token. Please verify server connectivity/configuration and try again.',
     );
+  });
+
+  describe('CI token expiry warning', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function createSuccessfulCommand(flags: ParseFlags = {}) {
+      const command = createCommand();
+      vi.spyOn(command, 'parse').mockResolvedValue({ flags: { file: '/tmp/sample.sbom.json', ...flags } });
+      vi.spyOn(command, 'loadSbom').mockResolvedValue(sampleSbom);
+      vi.spyOn(command, 'scanSbom').mockResolvedValue(sampleReport);
+      vi.spyOn(command, 'displayResults').mockImplementation(() => {});
+      vi.spyOn(command, 'jsonEnabled').mockReturnValue(true);
+      const logSpy = vi.spyOn(command, 'log').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(command, 'warn').mockImplementation(() => {});
+      return { command, logSpy, warnSpy };
+    }
+
+    it('warns when the CI token is close to expiring', async () => {
+      vi.stubEnv('GITHUB_ACTIONS', '');
+      getTokenForScanWithSourceMock.mockResolvedValue({
+        token: 'ci-access-token',
+        source: 'ci',
+        ciTokenExpiresAt: new Date(Date.now() + 5 * DAY_MS),
+      });
+      const { command, warnSpy } = createSuccessfulCommand();
+
+      await command.run();
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Your CI token expires in'));
+    });
+
+    it('emits a GitHub Actions annotation on stderr instead when running in GitHub Actions', async () => {
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      getTokenForScanWithSourceMock.mockResolvedValue({
+        token: 'ci-access-token',
+        source: 'ci',
+        ciTokenExpiresAt: new Date(Date.now() + 5 * DAY_MS),
+      });
+      const { command, warnSpy } = createSuccessfulCommand();
+
+      try {
+        await command.run();
+
+        expect(stderrSpy).toHaveBeenCalledWith(
+          expect.stringMatching(/^::warning title=HeroDevs CI token expiring::Your CI token expires in .*\n$/),
+        );
+        expect(warnSpy).not.toHaveBeenCalled();
+      } finally {
+        stderrSpy.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('does not warn when the CI token is far from expiring', async () => {
+      getTokenForScanWithSourceMock.mockResolvedValue({
+        token: 'ci-access-token',
+        source: 'ci',
+        ciTokenExpiresAt: new Date(Date.now() + 200 * DAY_MS),
+      });
+      const { command, warnSpy } = createSuccessfulCommand();
+
+      await command.run();
+
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
   });
 });
